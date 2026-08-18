@@ -1,0 +1,130 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html {
+    @apply bg-ink-950;
+  }
+
+  body {
+    @apply min-h-screen bg-ink-950 font-body text-slate-100 antialiased;
+    background-image:
+      radial-gradient(circle at top left, rgba(74, 242, 200, 0.16), transparent 34%),
+      radial-gradient(circle at 85% 10%, rgba(255, 150, 87, 0.14), transparent 28%),
+      linear-gradient(135deg, rgba(10, 15, 29, 0.96), rgba(5, 8, 22, 1));
+  }
+
+  * {
+    @apply border-slate-800;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10;
+  }
+
+  .panel {
+    @apply rounded-[2rem] border border-white/10 bg-white/5 shadow-glow backdrop-blur-xl;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.24em] text-aurora-400;
+  }
+
+  .field-group {
+    @apply block space-y-2;
+  }
+
+  .field-label {
+    @apply text-sm font-medium text-slate-300;
+  }
+
+  .field-input {
+    @apply w-full rounded-2xl border border-white/10 bg-ink-900/80 px-4 py-3 text-base text-white outline-none transition placeholder:text-slate-500 focus:border-aurora-500/50 focus:ring-2 focus:ring-aurora-500/20;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center gap-2 rounded-2xl border border-aurora-400/20 bg-aurora-500/90 px-5 py-3 font-semibold text-ink-950 transition hover:bg-aurora-400 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-3 font-medium text-white transition hover:border-white/20 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .stat-tile {
+    @apply rounded-3xl border border-white/10 bg-white/5 p-5;
+  }
+
+  .stat-kicker {
+    @apply text-xs uppercase tracking-[0.18em] text-slate-500;
+  }
+
+  .stat-value {
+    @apply mt-3 font-display text-xl font-semibold text-white;
+  }
+
+  .nav-link {
+    @apply rounded-2xl px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white;
+  }
+
+  .nav-link-active {
+    @apply border border-white/10 bg-white/10 text-white;
+  }
+
+  .badge {
+    @apply rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em];
+  }
+
+  .badge-high {
+    @apply border border-signal-red/30 bg-signal-red/10 text-rose-200;
+  }
+
+  .badge-medium {
+    @apply border border-signal-amber/30 bg-signal-amber/10 text-amber-200;
+  }
+
+  .badge-low {
+    @apply border border-signal-green/30 bg-signal-green/10 text-emerald-200;
+  }
+
+  .progress-active {
+    animation: progressPulse 1.6s ease-in-out infinite;
+  }
+
+  .progress-event {
+    animation: progressReveal 320ms ease-out both;
+  }
+}
+
+@keyframes progressPulse {
+  0%,
+  100% {
+    transform: translateY(0);
+    box-shadow: 0 0 0 rgba(255, 150, 87, 0);
+  }
+
+  50% {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px rgba(255, 150, 87, 0.12);
+  }
+}
+
+@keyframes progressReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

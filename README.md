@@ -125,6 +125,70 @@ npm install
 npm run dev
 ```
 
+## Deploy To Azure App Service
+
+This project can run as a single Linux Azure Web App:
+
+- Azure App Service builds the Python app from the repo root `requirements.txt`
+- `startup.sh` launches FastAPI from the `backend/` folder
+- The frontend is built into `frontend/dist` during deployment
+- FastAPI serves the built React app and all `/api/*` and `/ws/*` routes from the same host
+
+### Required App Settings
+
+Set these in the Azure Web App configuration:
+
+```text
+OPENAI_API_KEY=<your-openai-api-key>
+DATABASE_URL=<your-azure-postgresql-connection-string>
+JWT_SECRET=<a-long-random-secret>
+CORS_ORIGINS=https://<your-app-name>.azurewebsites.net,http://localhost:5173
+SCM_DO_BUILD_DURING_DEPLOYMENT=1
+PRE_BUILD_COMMAND=cd frontend && npm ci && npm run build
+```
+
+`CORS_ORIGINS` can stay limited to `http://localhost:5173` if the frontend is only served by the same Azure Web App. Same-origin requests do not require CORS.
+
+### Example Azure CLI Deployment
+
+```bash
+az group create --name ai-cost-detective-rg --location eastus
+az appservice plan create \
+  --name ai-cost-detective-plan \
+  --resource-group ai-cost-detective-rg \
+  --sku B1 \
+  --is-linux
+az webapp create \
+  --name <your-unique-webapp-name> \
+  --resource-group ai-cost-detective-rg \
+  --plan ai-cost-detective-plan \
+  --runtime "PYTHON|3.11"
+az webapp config set \
+  --name <your-unique-webapp-name> \
+  --resource-group ai-cost-detective-rg \
+  --startup-file "bash startup.sh"
+az webapp config appsettings set \
+  --name <your-unique-webapp-name> \
+  --resource-group ai-cost-detective-rg \
+  --settings \
+    OPENAI_API_KEY="<your-openai-api-key>" \
+    DATABASE_URL="<your-azure-postgresql-connection-string>" \
+    JWT_SECRET="<a-long-random-secret>" \
+    CORS_ORIGINS="https://<your-unique-webapp-name>.azurewebsites.net,http://localhost:5173" \
+    SCM_DO_BUILD_DURING_DEPLOYMENT=1 \
+    PRE_BUILD_COMMAND="cd frontend && npm ci && npm run build"
+az webapp deployment source config-local-git \
+  --name <your-unique-webapp-name> \
+  --resource-group ai-cost-detective-rg
+```
+
+After Azure returns the Git remote URL, add it as a remote and push your branch:
+
+```bash
+git remote add azure <deployment-git-url>
+git push azure main
+```
+
 ## How It Works
 
 1. User signs up / logs in via custom JWT auth (credentials stored in Azure PostgreSQL)
