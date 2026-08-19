@@ -1,17 +1,31 @@
 ## AI Cloud Cost Detective - Request Flow
 
-```
-①  User ─·─·─► React ─·─·─► FastAPI Auth ─·─·─► JWT (Azure PostgreSQL)
+```text
+①  User ─·─·─► React ─·─·─► FastAPI Auth ─·─·─► JWT (PostgreSQL)
 
-②  User selects Resource Group ─·─·─► Python Backend
+②  User connects one or more AWS accounts
+    React ─·─·─► FastAPI ─·─·─► aws_accounts table
 
-③  Python ─·─·─► Azure CLI ─·─·─► Fetches all resources in RG
+③  User selects AWS account + region
+    React ─·─·─► FastAPI Analyze API
 
-④  Python ─·─·─► FastAPI WebSocket ─·─·─► React (live progress)
+④  Python backend ─·─·─► AWS STS AssumeRole
+    Temporary credentials are created for the selected account
 
-⑤  Python ─·─·─► OpenAI API ─·─·─► Cost analysis
+⑤  Python backend ─·─·─► AWS Cost Explorer
+    Detects active billed services for the selected account
 
-⑥  Python ─·─·─► Azure PostgreSQL ─·─·─► Stores analysis history
+⑥  Python backend ─·─·─► AWS CLI / Service APIs
+    Queries only the active services in the selected region
 
-⑦  React ◄·─·─·─ Final report with suggestions & fixes
+⑦  Python backend ─·─·─► FastAPI WebSocket ─·─·─► React
+    Streams live analysis progress
+
+⑧  Python backend ─·─·─► OpenAI API
+    Generates cost findings, savings estimates, and fix commands
+
+⑨  Python backend ─·─·─► PostgreSQL
+    Stores full analysis history and results
+
+⑩  React ◄·─·─·─ Final report with issues, savings, and actions
 ```

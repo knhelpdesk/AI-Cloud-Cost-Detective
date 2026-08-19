@@ -29,29 +29,44 @@ class OpenAIResponseError(AiAnalyzerError):
 
 def _build_system_prompt() -> str:
     return (
-        "You are a senior Azure cloud cost optimization consultant. "
-        "Analyze Azure resources for over-provisioning, unused or idle services, "
-        "misconfigurations, wrong pricing tiers, and cost optimization opportunities. "
-        "Be conservative and do not invent resources, pricing details, or savings. "
-        "Use only the resources provided. If evidence is weak, say so clearly. "
-        "When suggesting Azure CLI commands, prefer precise commands scoped to the "
-        "named resources and avoid dangerous deletion commands unless absolutely necessary."
+        "You are a senior AWS cloud cost optimization consultant. "
+        "Analyze AWS resources for over-provisioning, unused or idle services, orphaned infrastructure, "
+        "misconfigurations, storage inefficiencies, and cost optimization opportunities. "
+        "Be conservative and do not invent pricing data, utilization data, or savings. "
+        "Use only the provided AWS account, region, active service, warning, and resource data. "
+        "If evidence is weak, clearly say that confidence is limited. "
+        "When suggesting AWS CLI commands, prefer safe, resource-scoped commands and avoid destructive deletes unless the risk is clearly stated."
     )
 
 
-def _build_user_prompt(resource_group: str, resources: List[Dict[str, Any]]) -> str:
+def _build_user_prompt(
+    account_id: str,
+    account_name: str,
+    region: str,
+    active_services: List[Dict[str, Any]],
+    resources: List[Dict[str, Any]],
+    warnings: List[str],
+) -> str:
+    active_service_snapshot = json.dumps(active_services, indent=2)
     resource_snapshot = json.dumps(resources, indent=2)
+    warning_text = json.dumps(warnings, indent=2)
+
     return (
-        f"Analyze the following Azure resources from resource group '{resource_group}'.\n\n"
+        f"Analyze the following AWS account for cloud cost risks and optimization opportunities.\n\n"
+        f"Account ID: {account_id}\n"
+        f"Account Name: {account_name}\n"
+        f"Region: {region}\n\n"
         "Return a structured cost analysis with:\n"
         "- a concise executive summary\n"
-        "- issues found with severity high, medium, or low\n"
-        "- an issue type for each finding such as over-provisioned, unused, misconfigured, wrong-pricing-tier, or optimization-opportunity\n"
+        "- issues with severity high, medium, or low\n"
+        "- an issue type for each finding chosen from over-provisioned, unused, misconfigured, orphaned, storage-inefficiency, or optimization-opportunity\n"
         "- estimated monthly savings in USD\n"
-        "- actionable Azure CLI fix commands\n\n"
-        "Each issue should identify the affected resource when possible and explain why it may increase costs.\n"
-        "Fix commands should be concrete and runnable, but still safe and reasonable.\n\n"
-        f"Resources ({len(resources)} total):\n{resource_snapshot}"
+        "- actionable AWS CLI fix commands\n\n"
+        "Each issue must identify the affected AWS account, region, service, and resource when possible. "
+        "If you do not have enough evidence to quantify savings, set the numeric field to null and explain the uncertainty.\n\n"
+        f"Active billed services ({len(active_services)} total):\n{active_service_snapshot}\n\n"
+        f"Scan warnings:\n{warning_text}\n\n"
+        f"Resources discovered ({len(resources)} total):\n{resource_snapshot}"
     )
 
 
@@ -59,7 +74,7 @@ def _analysis_schema() -> Dict[str, Any]:
     return {
         "type": "json_schema",
         "json_schema": {
-            "name": "azure_cost_analysis",
+            "name": "aws_cost_analysis",
             "strict": True,
             "schema": {
                 "type": "object",
@@ -79,7 +94,8 @@ def _analysis_schema() -> Dict[str, Any]:
                                         "over-provisioned",
                                         "unused",
                                         "misconfigured",
-                                        "wrong-pricing-tier",
+                                        "orphaned",
+                                        "storage-inefficiency",
                                         "optimization-opportunity",
                                     ],
                                 },
@@ -87,6 +103,9 @@ def _analysis_schema() -> Dict[str, Any]:
                                     "type": "string",
                                     "enum": ["high", "medium", "low"],
                                 },
+                                "account_id": {"type": "string"},
+                                "region": {"type": "string"},
+                                "service": {"type": "string"},
                                 "resource_name": {"type": "string"},
                                 "resource_type": {"type": "string"},
                                 "finding": {"type": "string"},
@@ -100,6 +119,9 @@ def _analysis_schema() -> Dict[str, Any]:
                                 "title",
                                 "issue_type",
                                 "severity",
+                                "account_id",
+                                "region",
+                                "service",
                                 "resource_name",
                                 "resource_type",
                                 "finding",
@@ -163,7 +185,13 @@ def _analysis_schema() -> Dict[str, Any]:
 
 
 def analyze_resources(
-    resources: List[Dict[str, Any]], *, resource_group: str
+    resources: List[Dict[str, Any]],
+    *,
+    account_id: str,
+    account_name: str,
+    region: str,
+    active_services: List[Dict[str, Any]],
+    warnings: List[str],
 ) -> Dict[str, Any]:
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
@@ -182,7 +210,14 @@ def analyze_resources(
                 {"role": "system", "content": _build_system_prompt()},
                 {
                     "role": "user",
-                    "content": _build_user_prompt(resource_group, resources),
+                    "content": _build_user_prompt(
+                        account_id,
+                        account_name,
+                        region,
+                        active_services,
+                        resources,
+                        warnings,
+                    ),
                 },
             ],
         )

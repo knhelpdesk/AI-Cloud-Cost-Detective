@@ -83,20 +83,24 @@ export default function History() {
     <div className="space-y-8">
       <section className="panel p-8 sm:p-10">
         <p className="eyebrow">Analysis History</p>
-        <h1 className="mt-4 font-display text-4xl font-semibold text-white">Your saved optimization runs</h1>
+        <h1 className="mt-4 font-display text-4xl font-semibold text-white">Your saved AWS optimization runs</h1>
         <p className="mt-4 max-w-3xl text-base leading-7 text-slate-300">
-          Every completed analysis is stored in Azure PostgreSQL so you can revisit findings, compare
-          potential savings, and keep a running log of cost decisions.
+          Every completed analysis is stored in PostgreSQL so you can revisit findings, compare
+          savings opportunities across accounts, and keep a running log of AWS cost decisions.
         </p>
       </section>
 
-      {error ? <div className="rounded-3xl border border-signal-red/30 bg-signal-red/10 px-5 py-4 text-sm text-rose-200">{error}</div> : null}
+      {error ? (
+        <div className="rounded-3xl border border-signal-red/30 bg-signal-red/10 px-5 py-4 text-sm text-rose-200">
+          {error}
+        </div>
+      ) : null}
 
       {isLoading ? (
         <section className="panel p-8 text-sm text-slate-400">Loading analysis history...</section>
       ) : history.length === 0 ? (
         <section className="panel p-8 text-sm text-slate-400">
-          No analyses have been saved yet. Run your first resource group scan from the dashboard.
+          No analyses have been saved yet. Connect an AWS account and run your first scan from the dashboard.
         </section>
       ) : (
         <section className="grid gap-5">
@@ -110,13 +114,21 @@ export default function History() {
               >
                 <div>
                   <div className="flex flex-wrap items-center gap-3">
-                    <h2 className="font-display text-2xl font-semibold text-white">{item.resource_group}</h2>
+                    <h2 className="font-display text-2xl font-semibold text-white">
+                      {item.account_name ?? item.aws_account_id ?? "Unassigned account"}
+                    </h2>
                     <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs uppercase tracking-[0.18em] text-slate-300">
                       {item.status}
                     </span>
                   </div>
                   <p className="mt-2 text-sm text-slate-400">{formatDate(item.created_at)}</p>
                   <div className="mt-5 flex flex-wrap gap-3 text-sm text-slate-200">
+                    <span className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+                      Account: {item.aws_account_id ?? "N/A"}
+                    </span>
+                    <span className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+                      Region: {item.region ?? "N/A"}
+                    </span>
                     <span className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
                       {item.resources_scanned} resources scanned
                     </span>

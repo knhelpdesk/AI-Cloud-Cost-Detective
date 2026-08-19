@@ -20,7 +20,7 @@ export default function Login() {
 
     try {
       await loginWithCredentials(email, password);
-      navigate("/dashboard");
+      navigate("/accounts");
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Unable to log in right now.";
       setError(message);
@@ -35,21 +35,21 @@ export default function Login() {
         <section className="panel overflow-hidden p-8 sm:p-10">
           <p className="eyebrow">Operational Intelligence</p>
           <h1 className="mt-4 max-w-xl font-display text-4xl font-semibold leading-tight text-white sm:text-5xl">
-            Spot Azure cost leaks before they harden into monthly drift.
+            Spot AWS cost leaks before they harden into monthly drift.
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-slate-300">
-            Sign in to scan resource groups, stream live progress, and keep an audit trail of every
-            savings recommendation your team uncovers.
+            Sign in to connect AWS accounts, scan active billed services, stream live progress, and keep
+            an audit trail of every savings recommendation your team uncovers.
           </p>
 
           <div className="mt-10 grid gap-4 sm:grid-cols-3">
             <div className="stat-tile">
-              <p className="stat-kicker">Live</p>
-              <p className="stat-value">WebSocket progress</p>
+              <p className="stat-kicker">Multi-Account</p>
+              <p className="stat-value">Cross-account role support</p>
             </div>
             <div className="stat-tile">
               <p className="stat-kicker">AI</p>
-              <p className="stat-value">Actionable CLI fixes</p>
+              <p className="stat-value">Actionable AWS CLI fixes</p>
             </div>
             <div className="stat-tile">
               <p className="stat-kicker">History</p>
@@ -62,7 +62,7 @@ export default function Login() {
           <p className="eyebrow">Welcome Back</p>
           <h2 className="mt-3 font-display text-3xl font-semibold text-white">Log in</h2>
           <p className="mt-2 text-sm text-slate-400">
-            Use your account to access the dashboard and your saved analyses.
+            Use your account to access connected AWS accounts, the dashboard, and saved analyses.
           </p>
 
           <form className="mt-8 space-y-5" onSubmit={handleSubmit}>

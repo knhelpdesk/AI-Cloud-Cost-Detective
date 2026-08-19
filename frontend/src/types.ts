@@ -9,18 +9,36 @@ export type AuthResponse = {
   user: AuthUser;
 };
 
-export type ResourceGroup = {
+export type AwsAccount = {
   id: string;
-  name: string;
-  location: string;
-  tags: Record<string, string>;
+  user_id: string;
+  account_id: string;
+  account_name: string;
+  role_arn: string;
+  external_id: string | null;
+  created_at: string;
 };
 
-export type AzureResource = {
-  type: string | null;
+export type AwsRegion = {
+  name: string;
+  opt_in_status: string;
+};
+
+export type AwsActiveService = {
+  service_name: string;
+  unblended_cost: number;
+  unit: string;
+};
+
+export type AwsResource = {
+  account_id: string;
+  account_name: string;
+  service: string;
+  resource_type: string;
+  resource_id: string | null;
   name: string | null;
-  location: string | null;
-  sku: Record<string, unknown> | null;
+  region: string;
+  configuration: Record<string, unknown>;
   tags: Record<string, string>;
 };
 
@@ -30,9 +48,13 @@ export type AnalysisIssue = {
     | "over-provisioned"
     | "unused"
     | "misconfigured"
-    | "wrong-pricing-tier"
+    | "orphaned"
+    | "storage-inefficiency"
     | "optimization-opportunity";
   severity: "high" | "medium" | "low";
+  account_id: string;
+  region: string;
+  service: string;
   resource_name: string;
   resource_type: string;
   finding: string;
@@ -65,16 +87,23 @@ export type AnalysisDetails = {
 
 export type AnalysisResponse = {
   analysis_id: string;
-  resource_group: string;
+  account_id: string;
+  account_name: string;
+  region: string;
+  active_services: AwsActiveService[];
+  scanned_services: string[];
+  warnings: string[];
   resource_count: number;
-  resources: AzureResource[];
+  resources: AwsResource[];
   analysis: AnalysisDetails;
 };
 
 export type HistoryItem = {
   id: string;
   user_id: string;
-  resource_group: string;
+  aws_account_id: string | null;
+  account_name: string | null;
+  region: string | null;
   resources_scanned: number;
   issues_found: number;
   estimated_savings: string | null;

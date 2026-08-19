@@ -1,56 +1,84 @@
 ## AI Cloud Cost Detective - Architecture
 
-```
-                              ┌──────────────┐
-                              │     USER     │
-                              └──────┬───────┘
+```text
+                               ┌──────────────┐
+                               │     USER     │
+                               └──────┬───────┘
+                                      │
+                                      ▼
+                            ┌───────────────────┐
+                            │  REACT FRONTEND   │
+                            │                   │
+                            │ · Auth UI         │
+                            │ · AWS Accounts UI │
+                            │ · Dashboard       │
+                            │ · Progress View   │
+                            │ · Report / History│
+                            └────────┬──────────┘
                                      │
                                      ▼
-                           ┌───────────────────┐
-                           │  REACT FRONTEND   │
-                           └────────┬──────────┘
-                                    :
-                                    : Login / Signup
+                            ┌───────────────────┐
+                            │  PYTHON BACKEND   │
+                            │    (FastAPI)      │
+                            │                   │
+                            │ · JWT Auth        │
+                            │ · Account Registry│
+                            │ · Analysis API    │
+                            │ · WebSocket       │
+                            └───┬─────────┬─────┘
+                                │         │
+                ┌───────────────┘         └───────────────┐
+                │                                         │
+                ▼                                         ▼
+       ┌──────────────────┐                    ┌──────────────────┐
+       │   POSTGRESQL     │                    │     OPENAI API   │
+       │                  │                    │                  │
+       │ · users          │                    │ Cost Analysis    │
+       │ · aws_accounts   │                    │ Recommendations  │
+       │ · analyses       │                    │ Savings Ideas    │
+       └────────┬─────────┘                    └──────────────────┘
+                │
+                │ stores account links,
+                │ history, and results
+                ▼
+       ┌──────────────────────────────────────────────────────────┐
+       │                  AWS MULTI-ACCOUNT LAYER                │
+       │                                                          │
+       │  Connected AWS Account A     Connected AWS Account B     │
+       │  Connected AWS Account C     ...                         │
+       └───────────────────────────┬──────────────────────────────┘
+                                   │
+                                   ▼
+                        ┌────────────────────────┐
+                        │ AWS STS AssumeRole     │
+                        │ Temporary Credentials  │
+                        └───────────┬────────────┘
+                                    │
+                     ┌──────────────┴──────────────┐
+                     │                             │
+                     ▼                             ▼
+          ┌─────────────────────┐      ┌─────────────────────┐
+          │ AWS Cost Explorer   │      │  AWS CLI / APIs     │
+          │                     │      │                     │
+          │ Active billed       │      │ EC2 / RDS / S3      │
+          │ services by account │      │ ELB / Lambda / ECS  │
+          │ and billing period  │      │ and other active    │
+          └──────────┬──────────┘      │ services only       │
+                     │                 └──────────┬──────────┘
+                     │ cost-driven discovery      │ resource metadata
+                     └──────────────┬─────────────┘
                                     ▼
                            ┌───────────────────┐
-                           │  PYTHON BACKEND   │
-                           │    (FastAPI)      │
-                           │                   │
-                           │  · Custom JWT Auth│
-                           └───┬───────┬───┬───┘
-                               :       :   :
-                ┌──────────────┘       :   └──────────────┐
-                :                      :                  :
-                ▼                      ▼                  ▼
-         ┌─────────────┐     ┌──────────────┐    ┌──────────────┐
-         │  AZURE CLI  │     │   FASTAPI    │    │   OPENAI     │
-         │             │     │  WEBSOCKET   │    │    API       │
-         │ az resource │     │  (Progress)  │    │              │
-         │ list --rg   │     └──────┬───────┘    │ Cost Analysis│
-         └──────┬──────┘            :            └──────┬───────┘
-                :                   : Live updates      :
-                ▼                   ▼                   :
-         ┌─────────────┐   ┌───────────────┐            :
-         │   AZURE     │   │    REACT      │            :
-         │ (Resource   │   │  (Progress    │            :
-         │   Group)    │   │   Tracker)    │            :
-         └─────────────┘   └───────────────┘            :
-                                                        ▼
-                                                 ┌──────────────┐
-                                                 │    AZURE     │
-                                                 │  POSTGRESQL  │
-                                                 │  (Managed)   │
-                                                 │              │
-                                                 │ · users      │
-                                                 │ · analyses   │
-                                                 └──────┬───────┘
-                                                        :
-                                                        : Stored results
-                                                        ▼
-                                                 ┌───────────────┐
-                                                 │    REACT      │
-                                                 │ (Final Report │
-                                                 │  + Suggestions│
-                                                 │  + Fixes)     │
-                                                 └───────────────┘
+                           │  FASTAPI          │
+                           │ Progress Events   │
+                           │ Final Analysis    │
+                           └────────┬──────────┘
+                                    │
+                                    ▼
+                           ┌───────────────────┐
+                           │  REACT FRONTEND   │
+                           │ Final Report      │
+                           │ Progress Tracker  │
+                           │ History View      │
+                           └───────────────────┘
 ```

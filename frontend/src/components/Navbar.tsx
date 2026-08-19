@@ -28,6 +28,9 @@ export default function Navbar() {
         </div>
 
         <nav className="flex items-center gap-2">
+          <NavLink to="/accounts" className={navLinkClass}>
+            Accounts
+          </NavLink>
           <NavLink to="/dashboard" className={navLinkClass}>
             Dashboard
           </NavLink>

@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -7,7 +8,7 @@ from typing import Any, Dict, Optional, Set
 import bcrypt
 import jwt
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -19,13 +20,18 @@ from ai_analyzer import (
     OpenAIResponseError,
     analyze_resources,
 )
-from azure_scanner import (
-    AzureCliAuthError,
-    AzureCliCommandError,
-    AzureCliNotInstalledError,
-    ResourceGroupNotFoundError,
-    analyze_resource_group,
-    list_resource_groups,
+from aws_scanner import (
+    AwsCliAuthError,
+    AwsCliCommandError,
+    AwsCliNotInstalledError,
+    AwsCliPermissionError,
+    AwsRegionNotEnabledError,
+    AwsRoleAssumptionError,
+    assume_role,
+    get_active_services,
+    get_caller_account_id,
+    list_enabled_regions,
+    scan_resources_for_services,
 )
 from db import (
     Database,
@@ -38,6 +44,8 @@ load_dotenv()
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 24
+AWS_ACCOUNT_ID_PATTERN = re.compile(r"^\d{12}$")
+ROLE_ARN_PATTERN = re.compile(r"^arn:aws[a-zA-Z-]*:iam::\d{12}:role/.+$")
 BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIST_DIR = BACKEND_DIR.parent / "frontend" / "dist"
 
@@ -52,6 +60,14 @@ def _get_cors_origins() -> list[str]:
 def _frontend_dist_available() -> bool:
     return FRONTEND_DIST_DIR.is_dir() and (FRONTEND_DIST_DIR / "index.html").is_file()
 
+
+def _assume_role_for_account(account: Dict[str, Any]) -> Dict[str, str]:
+    return assume_role(
+        account["role_arn"],
+        external_id=account.get("external_id"),
+    )
+
+
 app = FastAPI(title="AI Cloud Cost Detective Backend")
 
 app.add_middleware(
@@ -64,13 +80,21 @@ app.add_middleware(
 
 
 class AnalyzeRequest(BaseModel):
-    resource_group: str
+    account_id: str
+    region: str
     analysis_id: Optional[str] = None
 
 
 class AuthRequest(BaseModel):
     email: str
     password: str
+
+
+class AwsAccountRequest(BaseModel):
+    account_id: str
+    account_name: str
+    role_arn: str
+    external_id: Optional[str] = None
 
 
 class ProgressManager:
@@ -117,38 +141,56 @@ def _raise_http_error(exc: Exception) -> None:
     if isinstance(exc, HTTPException):
         raise exc
 
-    if isinstance(exc, AzureCliNotInstalledError):
+    if isinstance(exc, AwsCliNotInstalledError):
         raise HTTPException(
             status_code=500,
             detail={
-                "error": "azure_cli_not_installed",
+                "error": "aws_cli_not_installed",
                 "message": str(exc),
             },
         ) from exc
 
-    if isinstance(exc, AzureCliAuthError):
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "error": "azure_cli_not_logged_in",
-                "message": str(exc),
-            },
-        ) from exc
-
-    if isinstance(exc, ResourceGroupNotFoundError):
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": "resource_group_not_found",
-                "message": str(exc),
-            },
-        ) from exc
-
-    if isinstance(exc, AzureCliCommandError):
+    if isinstance(exc, AwsCliAuthError):
         raise HTTPException(
             status_code=500,
             detail={
-                "error": "azure_cli_command_failed",
+                "error": "aws_credentials_unavailable",
+                "message": str(exc),
+            },
+        ) from exc
+
+    if isinstance(exc, AwsCliPermissionError):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "aws_permissions_error",
+                "message": str(exc),
+            },
+        ) from exc
+
+    if isinstance(exc, AwsRoleAssumptionError):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "aws_assume_role_failed",
+                "message": str(exc),
+            },
+        ) from exc
+
+    if isinstance(exc, AwsRegionNotEnabledError):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "aws_region_not_enabled",
+                "message": str(exc),
+            },
+        ) from exc
+
+    if isinstance(exc, AwsCliCommandError):
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "aws_cli_command_failed",
                 "message": str(exc),
             },
         ) from exc
@@ -236,6 +278,65 @@ def _validate_password(password: str) -> None:
                 "message": "Password must be at least 8 characters long.",
             },
         )
+
+
+def _normalize_account_id(account_id: str) -> str:
+    normalized_account_id = account_id.strip()
+    if not AWS_ACCOUNT_ID_PATTERN.fullmatch(normalized_account_id):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_account_id",
+                "message": "AWS account id must be a 12-digit number.",
+            },
+        )
+    return normalized_account_id
+
+
+def _normalize_account_name(account_name: str) -> str:
+    normalized_name = account_name.strip()
+    if not normalized_name:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_account_name",
+                "message": "Account name is required.",
+            },
+        )
+    return normalized_name
+
+
+def _normalize_role_arn(role_arn: str) -> str:
+    normalized_role_arn = role_arn.strip()
+    if not ROLE_ARN_PATTERN.fullmatch(normalized_role_arn):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_role_arn",
+                "message": "Provide a valid AWS IAM role ARN for cross-account access.",
+            },
+        )
+    return normalized_role_arn
+
+
+def _normalize_optional_external_id(external_id: Optional[str]) -> Optional[str]:
+    if external_id is None:
+        return None
+    normalized_external_id = external_id.strip()
+    return normalized_external_id or None
+
+
+def _normalize_region(region: str) -> str:
+    normalized_region = region.strip()
+    if not normalized_region:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_region",
+                "message": "AWS region is required.",
+            },
+        )
+    return normalized_region
 
 
 def _get_jwt_secret() -> str:
@@ -337,6 +438,24 @@ async def get_current_user(request: Request) -> Dict[str, Any]:
         _raise_http_error(exc)
 
 
+async def _get_user_aws_account(
+    database: Database,
+    *,
+    user_id: str,
+    account_id: str,
+) -> Dict[str, Any]:
+    account = await database.get_aws_account_for_user(user_id, account_id)
+    if account is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "aws_account_not_found",
+                "message": f"No connected AWS account was found for account id '{account_id}'.",
+            },
+        )
+    return account
+
+
 def _build_auth_response(user: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "token": _create_access_token(user),
@@ -428,15 +547,64 @@ async def login(payload: AuthRequest, request: Request) -> Dict[str, Any]:
         _raise_http_error(exc)
 
 
-@app.get("/api/resource-groups")
-async def get_resource_groups(
+@app.get("/api/accounts")
+async def get_accounts(
+    request: Request,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    del current_user
+    database = _get_database(request)
 
     try:
-        resource_groups = await run_in_threadpool(list_resource_groups)
-        return {"resource_groups": resource_groups}
+        accounts = await database.list_aws_accounts_for_user(current_user["id"])
+        return {"accounts": accounts}
+    except Exception as exc:
+        _raise_http_error(exc)
+
+
+@app.post("/api/accounts/connect")
+async def connect_account(
+    payload: AwsAccountRequest,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    database = _get_database(request)
+
+    account_id = _normalize_account_id(payload.account_id)
+    account_name = _normalize_account_name(payload.account_name)
+    role_arn = _normalize_role_arn(payload.role_arn)
+    external_id = _normalize_optional_external_id(payload.external_id)
+
+    try:
+        account = await database.upsert_aws_account(
+            user_id=current_user["id"],
+            account_id=account_id,
+            account_name=account_name,
+            role_arn=role_arn,
+            external_id=external_id,
+        )
+        return {"account": account}
+    except Exception as exc:
+        _raise_http_error(exc)
+
+
+@app.get("/api/regions")
+async def get_regions(
+    request: Request,
+    account_id: str = Query(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    database = _get_database(request)
+    normalized_account_id = _normalize_account_id(account_id)
+
+    try:
+        account = await _get_user_aws_account(
+            database,
+            user_id=current_user["id"],
+            account_id=normalized_account_id,
+        )
+        auth_env = await run_in_threadpool(_assume_role_for_account, account)
+        regions = await run_in_threadpool(list_enabled_regions, auth_env)
+        return {"regions": regions}
     except Exception as exc:
         _raise_http_error(exc)
 
@@ -447,43 +615,71 @@ async def analyze(
     request: Request,
     current_user: Dict[str, Any] = Depends(get_current_user),
 ) -> Dict[str, Any]:
-    resource_group = payload.resource_group.strip()
-    if not resource_group:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "error": "invalid_request",
-                "message": "The 'resource_group' field is required.",
-            },
-        )
-
+    account_id = _normalize_account_id(payload.account_id)
+    region = _normalize_region(payload.region)
     analysis_id = (payload.analysis_id or "").strip() or str(uuid.uuid4())
+
     database = _get_database(request)
     progress_manager: ProgressManager = request.app.state.progress_manager
 
     try:
+        account = await _get_user_aws_account(
+            database,
+            user_id=current_user["id"],
+            account_id=account_id,
+        )
+
         await database.create_analysis(
             analysis_id=analysis_id,
             user_id=current_user["id"],
-            resource_group=resource_group,
+            aws_account_id=account["account_id"],
+            region=region,
             status="running",
         )
 
-        await progress_manager.publish(analysis_id, "Fetching resource groups...")
-        known_groups = await run_in_threadpool(list_resource_groups)
-        if not any(group.get("name", "").lower() == resource_group.lower() for group in known_groups):
-            raise ResourceGroupNotFoundError(
-                f"Resource group '{resource_group}' does not exist or is not accessible."
+        await progress_manager.publish(
+            analysis_id,
+            f"Assuming role into {account['account_id']}...",
+        )
+        auth_env = await run_in_threadpool(_assume_role_for_account, account)
+        caller_account_id = await run_in_threadpool(get_caller_account_id, auth_env)
+        enabled_regions = await run_in_threadpool(list_enabled_regions, auth_env)
+        enabled_region_names = {item["name"] for item in enabled_regions}
+        if region not in enabled_region_names:
+            raise AwsRegionNotEnabledError(
+                f"Region '{region}' is not enabled or accessible for AWS account '{account['account_id']}'."
             )
 
-        await progress_manager.publish(analysis_id, f"Scanning resources in {resource_group}...")
-        scan_result = await run_in_threadpool(analyze_resource_group, resource_group)
+        await progress_manager.publish(analysis_id, "Fetching active billed services...")
+        active_services = await run_in_threadpool(
+            get_active_services,
+            auth_env,
+            target_account_id=account["account_id"],
+            caller_account_id=caller_account_id,
+        )
+
+        await progress_manager.publish(
+            analysis_id,
+            f"Scanning active resources in {region}...",
+        )
+        scan_result = await run_in_threadpool(
+            scan_resources_for_services,
+            auth_env,
+            account_id=account["account_id"],
+            account_name=account["account_name"],
+            region=region,
+            active_services=active_services,
+        )
 
         await progress_manager.publish(analysis_id, "Analyzing costs with AI...")
         analysis = await run_in_threadpool(
             analyze_resources,
             scan_result["resources"],
-            resource_group=scan_result["resource_group"],
+            account_id=scan_result["account_id"],
+            account_name=scan_result["account_name"],
+            region=scan_result["region"],
+            active_services=scan_result["active_services"],
+            warnings=scan_result["warnings"],
         )
 
         final_result = {

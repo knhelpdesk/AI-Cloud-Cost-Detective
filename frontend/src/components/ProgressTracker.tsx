@@ -1,8 +1,9 @@
 import type { ProgressEvent } from "../types";
 
 const stages = [
-  "Fetching resource groups...",
-  "Scanning resources in ",
+  "Assuming role into ",
+  "Fetching active billed services...",
+  "Scanning active resources in ",
   "Analyzing costs with AI...",
   "Storing results...",
   "Analysis complete",
@@ -13,25 +14,26 @@ type ProgressTrackerProps = {
   connectionState: string;
 };
 
+function matchesStage(stage: string, message: string) {
+  return stage.endsWith(" ") ? message.startsWith(stage) : message === stage;
+}
+
 function getStageState(stage: string, events: ProgressEvent[]) {
-  const stageMatched = events.some((event) =>
-    stage.endsWith(" ") ? event.message.startsWith(stage) : event.message === stage
-  );
+  const stageMatched = events.some((event) => matchesStage(stage, event.message));
   const latestEvent = events[events.length - 1];
 
   if (stageMatched) {
-    const failedEvent = events.find((event) => event.status === "failed");
-    if (failedEvent && (stage.endsWith(" ") ? failedEvent.message.startsWith(stage) : failedEvent.message === stage)) {
+    const failedEvent = events.find(
+      (event) => event.status === "failed" && matchesStage(stage, event.message)
+    );
+    if (failedEvent) {
       return "failed";
     }
     return "complete";
   }
 
   const firstUnfinished = stages.find(
-    (candidate) =>
-      !events.some((event) =>
-        candidate.endsWith(" ") ? event.message.startsWith(candidate) : event.message === candidate
-      )
+    (candidate) => !events.some((event) => matchesStage(candidate, event.message))
   );
 
   if (firstUnfinished === stage && events.length > 0) {
@@ -52,7 +54,8 @@ export default function ProgressTracker({ events, connectionState }: ProgressTra
           <p className="eyebrow">Live Progress</p>
           <h2 className="mt-2 font-display text-2xl font-semibold text-white">Analysis pipeline</h2>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            The dashboard keeps a live pulse on Azure scanning, AI review, and result storage.
+            The dashboard keeps a live pulse on role assumption, cost discovery, AWS scanning, AI review,
+            and result storage.
           </p>
         </div>
         <span className="rounded-full border border-aurora-500/20 bg-aurora-500/10 px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] text-aurora-400">
@@ -60,10 +63,15 @@ export default function ProgressTracker({ events, connectionState }: ProgressTra
         </span>
       </div>
 
-      <div className="mt-8 grid gap-4 lg:grid-cols-5">
+      <div className="mt-8 grid gap-4 lg:grid-cols-6">
         {stages.map((stage, index) => {
           const stageState = getStageState(stage, events);
-          const stageLabel = stage === "Scanning resources in " ? "Scanning resources..." : stage;
+          const stageLabel =
+            stage === "Assuming role into "
+              ? "Assume role..."
+              : stage === "Scanning active resources in "
+                ? "Scan resources..."
+                : stage;
 
           return (
             <div

@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
 import { useAuth } from "./context/AuthContext";
+import Accounts from "./pages/Accounts";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
 import Login from "./pages/Login";
@@ -51,6 +52,7 @@ export default function App() {
       </Route>
 
       <Route element={<ProtectedLayout />}>
+        <Route path="/accounts" element={<Accounts />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/history" element={<History />} />
         <Route path="/report/:analysisId" element={<Report />} />

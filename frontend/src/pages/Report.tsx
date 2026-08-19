@@ -10,7 +10,8 @@ function isAnalysisResponse(value: unknown): value is AnalysisResponse {
     value &&
       typeof value === "object" &&
       "analysis_id" in value &&
-      "resource_group" in value &&
+      "account_id" in value &&
+      "region" in value &&
       "analysis" in value
   );
 }
@@ -152,7 +153,12 @@ export default function Report() {
         <div className="flex flex-col gap-8 xl:flex-row xl:items-start xl:justify-between">
           <div className="max-w-3xl">
             <p className="eyebrow">Analysis Report</p>
-            <h1 className="mt-4 font-display text-4xl font-semibold text-white">{analysis.resource_group}</h1>
+            <h1 className="mt-4 font-display text-4xl font-semibold text-white">
+              {analysis.account_name}
+            </h1>
+            <p className="mt-3 text-sm uppercase tracking-[0.18em] text-slate-400">
+              {analysis.account_id} · {analysis.region}
+            </p>
             <p className="mt-5 text-base leading-7 text-slate-300">{analysis.analysis.summary}</p>
           </div>
 
@@ -184,7 +190,7 @@ export default function Report() {
             <div className="panel p-6 text-sm text-slate-400">No issues were flagged in this analysis.</div>
           ) : (
             analysis.analysis.issues.map((issue) => (
-              <article key={`${issue.resource_name}-${issue.title}`} className="panel p-6">
+              <article key={`${issue.account_id}-${issue.resource_name}-${issue.title}`} className="panel p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -195,7 +201,10 @@ export default function Report() {
                       </span>
                     </div>
                     <p className="mt-2 text-sm text-slate-400">
-                      {issue.resource_name} · {issue.resource_type}
+                      {issue.service} · {issue.resource_name} · {issue.resource_type}
+                    </p>
+                    <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-500">
+                      {issue.account_id} · {issue.region}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200">
@@ -209,7 +218,7 @@ export default function Report() {
                 {issue.fix_command ? (
                   <div className="mt-5 rounded-3xl border border-white/10 bg-ink-950/80 p-4">
                     <div className="flex items-center justify-between gap-4">
-                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Suggested Azure CLI</p>
+                      <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Suggested AWS CLI</p>
                       <button type="button" className="btn-secondary px-3 py-2 text-xs" onClick={() => copyCommand(issue.fix_command!)}>
                         {copiedCommand === issue.fix_command ? "Copied" : "Copy"}
                       </button>
@@ -242,6 +251,29 @@ export default function Report() {
           </div>
 
           <div className="panel p-6">
+            <p className="eyebrow">Active Services</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold text-white">What the scan targeted</h2>
+            <div className="mt-6 space-y-3">
+              {analysis.active_services.length === 0 ? (
+                <div className="rounded-3xl border border-white/10 bg-white/5 p-4 text-sm text-slate-400">
+                  Cost Explorer did not report any active billed services for this account and time window.
+                </div>
+              ) : (
+                analysis.active_services.map((service) => (
+                  <div key={service.service_name} className="rounded-3xl border border-white/10 bg-white/5 p-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <p className="text-sm font-semibold text-white">{service.service_name}</p>
+                      <span className="rounded-full border border-white/10 bg-ink-900 px-3 py-1 text-xs uppercase tracking-[0.18em] text-slate-300">
+                        {service.unit} {service.unblended_cost.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="panel p-6">
             <p className="eyebrow">Actionable Commands</p>
             <h2 className="mt-2 font-display text-2xl font-semibold text-white">Ready-to-run follow-ups</h2>
             <div className="mt-6 space-y-4">
@@ -268,6 +300,20 @@ export default function Report() {
               ))}
             </div>
           </div>
+
+          {analysis.warnings.length > 0 ? (
+            <div className="panel p-6">
+              <p className="eyebrow">Scan Warnings</p>
+              <h2 className="mt-2 font-display text-2xl font-semibold text-white">Partial coverage notes</h2>
+              <div className="mt-6 space-y-3">
+                {analysis.warnings.map((warning) => (
+                  <div key={warning} className="rounded-3xl border border-white/10 bg-white/5 p-4 text-sm leading-7 text-slate-300">
+                    {warning}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

@@ -20,7 +20,7 @@ export default function Signup() {
 
     try {
       await signupWithCredentials(email, password);
-      navigate("/dashboard");
+      navigate("/accounts");
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Unable to create your account right now.";
       setError(message);
@@ -35,25 +35,25 @@ export default function Signup() {
         <section className="panel p-8 sm:p-10">
           <p className="eyebrow">Create Your Workspace</p>
           <h1 className="mt-4 font-display text-4xl font-semibold leading-tight text-white sm:text-5xl">
-            Turn raw Azure inventory into a focused cost-reduction backlog.
+            Turn AWS inventory into a focused, account-by-account cost-reduction backlog.
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-slate-300">
-            Your account stores analysis history, lets you revisit recommendations, and keeps the
-            dashboard scoped to your investigation trail.
+            Your account stores analysis history, lets you revisit recommendations, and keeps each AWS
+            account connection scoped to your workspace.
           </p>
 
           <div className="mt-10 space-y-4">
             <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-aurora-400">What you get</p>
               <p className="mt-3 text-sm leading-7 text-slate-300">
-                Protected API access, saved reports, and a single view of scanning, AI analysis, and
-                recommended Azure CLI fixes.
+                Protected API access, connected AWS accounts, saved reports, and a single view of scanning,
+                AI analysis, and recommended AWS CLI fixes.
               </p>
             </div>
             <div className="rounded-3xl border border-white/10 bg-white/5 p-5">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-ember-400">Best when paired with</p>
               <p className="mt-3 text-sm leading-7 text-slate-300">
-                An authenticated Azure CLI session, a configured PostgreSQL database, and an OpenAI API key.
+                Configured AWS CLI credentials, cross-account read roles, a PostgreSQL database, and an OpenAI API key.
               </p>
             </div>
           </div>
@@ -63,7 +63,7 @@ export default function Signup() {
           <p className="eyebrow">New Account</p>
           <h2 className="mt-3 font-display text-3xl font-semibold text-white">Sign up</h2>
           <p className="mt-2 text-sm text-slate-400">
-            Create your login and start tracking Azure spend from the dashboard.
+            Create your login and start tracking AWS spend across connected accounts.
           </p>
 
           <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
